@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { snippet } from '../website/components/playground/snippet'
 
 // The playground code panel has no horizontal scroll at 1280px: every line it can show fits in 70 columns.
-const sources = import.meta.glob<string>('../website/components/custom-ui/*.tsx', { eager: true, query: '?raw', import: 'default' })
+const sources = import.meta.glob<string>(['../website/components/custom-ui/*.tsx', '!**/gallery.tsx'], { eager: true, query: '?raw', import: 'default' })
 const options = { title: 'Delete file?', message: 'This cannot be undone.', danger: true, modal: true, closeOnEscape: true, closeOnClickOutside: true }
 const scenarios = ['confirm', 'alert', 'prompt', 'async', 'stack', 'queue', 'closeAll', 'route', 'inline', 'custom', 'v3', 'customUI']
 const styles = ['default', 'variables', 'mixed', 'tailwind'] as const

@@ -1,10 +1,10 @@
 import { useId, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode, type ReactElement } from 'react'
-import { Body, Buttons, PromptBody } from './api'
+import { alertButtons, Body, Buttons, confirmButtons, PromptBody } from './api'
 import { DialogFrame } from './DialogFrame'
 import { syncPage } from './page'
 import { runtime } from './store'
 import { styleLayers } from './classNames'
-import type { DialogClassNames, AlertOptions, ConfirmOptions, DialogButton, DialogId, DialogRenderProps, PromptOptions } from './types'
+import type { DialogClassNames, AlertOptions, ConfirmOptions, DialogId, DialogRenderProps, PromptOptions } from './types'
 
 interface InPlace {
   open: boolean
@@ -97,30 +97,15 @@ export function ConfirmDialog (props: ConfirmDialogProps): ReactElement | null {
   if (!hydrated || !props.open) return null
 
   const hide = () => props.onOpenChange(false)
-  const base: Omit<DialogRenderProps<any>, 'close' | 'buttons'> = {
-    id, titleId, descriptionId, title: props.title, message: props.message, content: props.content, dismiss: hide, onClose: hide
+  const base: Omit<DialogRenderProps<any>, 'buttons'> = {
+    id, titleId, descriptionId, title: props.title, message: props.message, content: props.content, close: hide, dismiss: hide, onClose: hide
   }
   let body: ReactNode
   if (props.kind === 'prompt') {
-    const { onSubmit } = props
-    const close = async (value: string) => {
-      try {
-        await onSubmit(value)
-        hide()
-      } catch (error) {
-        console.error(error)
-      }
-    }
-    body = <PromptBody props={{ ...base, buttons: [], close: (v: string) => { void close(v) } }} options={props} />
+    body = <PromptBody props={{ ...base, buttons: [] }} options={props} onSubmit={(value) => props.onSubmit(value)} />
   } else {
     const danger = props.kind === 'confirm' && props.tone === 'danger'
-    const buttons: DialogButton<boolean>[] = props.kind === 'alert'
-      ? [{ label: props.okLabel ?? runtime().defaults.labels?.ok ?? 'OK', variant: 'primary' }]
-      : [
-          { label: props.cancelLabel ?? runtime().defaults.labels?.cancel ?? 'Cancel', value: false },
-          { label: props.confirmLabel ?? runtime().defaults.labels?.confirm ?? 'Confirm', value: true, variant: danger ? 'danger' : 'primary', onClick: props.onConfirm && ((ctx) => props.onConfirm!({ signal: ctx.signal })) }
-        ]
-    const renderProps = { ...base, buttons, close: hide }
+    const renderProps = { ...base, buttons: props.kind === 'alert' ? alertButtons(props) : confirmButtons(props) }
     body = <Body props={renderProps}><Buttons props={renderProps} signal={() => controller.current.signal} focus={props.kind === 'alert' || danger ? 0 : 1} /></Body>
   }
   return (

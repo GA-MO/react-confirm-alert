@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent, type ReactElement } from 'react'
 import { registerFrame, reopenClosedFrames } from './lifecycle'
-import { runtime, store, topmost } from './store'
+import { isBusy as isWaiting, store, topmost } from './store'
 import type { DialogId, DialogKind, StyleOptions } from './types'
 import { FrameContext, SlotContext, slotsFor } from './classNames'
 
@@ -110,7 +110,7 @@ export function DialogFrame (props: DialogFrameProps): ReactElement {
     else dialog.showModal()
   }
 
-  const isBusy = () => !!props.id && runtime().busy.has(props.id)
+  const isBusy = () => isWaiting(props.id)
 
   // A native modal reports Escape as cancel. Without showModal the frame reads the key itself.
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
