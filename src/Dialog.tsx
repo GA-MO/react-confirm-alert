@@ -102,16 +102,7 @@ export function ConfirmDialog (props: ConfirmDialogProps): ReactElement | null {
   }
   let body: ReactNode
   if (props.kind === 'prompt') {
-    const { onSubmit } = props
-    const close = async (value: string) => {
-      try {
-        await onSubmit(value)
-        hide()
-      } catch (error) {
-        console.error(error)
-      }
-    }
-    body = <PromptBody props={{ ...base, buttons: [], close: (v: string) => { void close(v) } }} options={props} />
+    body = <PromptBody props={{ ...base, buttons: [], close: hide }} options={props} onSubmit={props.onSubmit} />
   } else {
     const danger = props.kind === 'confirm' && props.tone === 'danger'
     const buttons: DialogButton<boolean>[] = props.kind === 'alert'

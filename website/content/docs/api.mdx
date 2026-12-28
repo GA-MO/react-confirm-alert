@@ -82,7 +82,7 @@ Resolves the text, or `null` on Cancel, Escape and a click outside. Return a mes
 | --- | --- | --- |
 | `label` | `ReactNode` | Label above the input. |
 | `defaultValue` | `string` | Text the input starts with. |
-| `validate` | `(value) => string \| null` | A message keeps the dialog open and shows under the input. Can be async. |
+| `validate` | `(value) => string \| null` | A message keeps the dialog open and shows under the input. Can be async: the dialog waits for it. |
 | `inputProps` | input attributes | Such as `type`, `placeholder` or `maxLength`. |
 | `submitLabel` | `ReactNode` | Submit button text. Default `'OK'`. |
 | `cancelLabel` | `ReactNode` | Cancel button text. Default `'Cancel'`. |
@@ -174,7 +174,7 @@ It also takes `modal`, `closeOnEscape`, `closeOnClickOutside`, `onKeyDown`, `uns
 | `kind` | `'confirm' \| 'alert' \| 'prompt'` | Which dialog it is. |
 | `open` | `boolean` | Shows the dialog. |
 | `onOpenChange` | `(open) => void` | Called with `false` when any button or key closes it. |
-| `onSubmit` | `(value) => void \| Promise` | Prompt only. The text, on submit. |
+| `onSubmit` | `(value) => void \| Promise` | Prompt only. The text, on submit. The dialog waits for a Promise and stays open if it rejects. |
 
 </div>
 

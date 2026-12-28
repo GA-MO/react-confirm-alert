@@ -1,4 +1,4 @@
-import { useContext, useId, useState, type FormEvent, type ReactNode, type ReactElement } from 'react'
+import { useContext, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type ReactElement } from 'react'
 import { closeDialog as closeEntry, openEntry } from './lifecycle'
 import { runtime, store, update } from './store'
 import { FrameContext, useSlot } from './classNames'
@@ -139,32 +139,60 @@ export function confirm (input: string | Omit<ConfirmOptions, 'kind'>): Promise<
   return open({ ...options, kind: 'confirm', tone: options.tone, buttons }, false, choice(danger ? 0 : 1)).result
 }
 
-export function PromptBody ({ props, options }: { props: DialogRenderProps<string>, options: Omit<PromptOptions, 'kind'> }): ReactElement {
+interface PromptBodyProps {
+  props: DialogRenderProps<string>
+  options: Omit<PromptOptions, 'kind'>
+  /** runs after validate passes; the prompt closes when it settles and stays open when it fails */
+  onSubmit?: (value: string) => void | Promise<void>
+}
+
+export function PromptBody ({ props, options, onSubmit }: PromptBodyProps): ReactElement {
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useBusy(props.id)
   const slot = useSlot()
   const inputId = useId()
   const errorId = useId()
+  // The submit in flight. Unmounting forgets it, so a late answer cannot submit, close, or end the
+  // wait of the next opening, which has the same id.
+  const running = useRef<FormEvent | null>(null)
+  useLayoutEffect(() => () => {
+    running.current = null
+    setBusy(null)
+  }, [])
   // The submit is always prevented: method=dialog would close the dialog before validate runs.
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (running.current) return
+    running.current = event
+    const isLive = () => running.current === event
+    let waited = false
+    // Only an answer that comes later shows as busy: disabling OK takes the focus from it.
+    const wait = <T,>(answer: T) => {
+      if (isLive() && answer && typeof answer === 'object') {
+        waited = true
+        setBusy(0)
+      }
+      return answer
+    }
     const value = (event.currentTarget.elements.namedItem('value') as HTMLInputElement).value
-    let message: string | null
     try {
-      const check = options.validate?.(value) ?? null
-      if (check instanceof Promise) setBusy(true)
-      message = await check
+      const message = await wait(options.validate?.(value) ?? null)
+      if (!isLive()) return
+      setError(message)
+      if (message) return
+      await wait(onSubmit?.(value))
+      if (isLive()) props.close(value)
     } catch (error) {
       console.error(error)
-      return
     } finally {
-      setBusy(false)
+      if (isLive()) {
+        running.current = null
+        if (waited) setBusy(null)
+      }
     }
-    if (message) setError(message)
-    else props.close(value)
   }
   return (
-    <form method='dialog' noValidate onSubmit={(e) => { void onSubmit(e) }}>
+    <form method='dialog' noValidate onSubmit={(e) => { void submit(e) }}>
       <Body props={props}>
         <div {...slot('field')}>
           {options.label && <label htmlFor={inputId} {...slot('label')}>{options.label}</label>}
@@ -181,10 +209,10 @@ export function PromptBody ({ props, options }: { props: DialogRenderProps<strin
           {error && <p id={errorId} {...slot('error')}>{error}</p>}
         </div>
         <div {...slot('actions')}>
-          <button type='button' {...slot('button')} data-variant='secondary' onClick={props.dismiss}>
+          <button type='button' {...slot('button')} data-variant='secondary' disabled={busy !== null} onClick={() => { if (!running.current) props.dismiss() }}>
             {options.cancelLabel ?? runtime().defaults.labels?.cancel ?? 'Cancel'}
           </button>
-          <button type='submit' {...slot('button')} data-variant='primary' aria-busy={busy || undefined} disabled={busy}>
+          <button type='submit' {...slot('button')} data-variant='primary' aria-busy={busy !== null || undefined} disabled={busy !== null}>
             {options.submitLabel ?? runtime().defaults.labels?.submit ?? 'OK'}
           </button>
         </div>
