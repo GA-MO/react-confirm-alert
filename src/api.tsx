@@ -1,6 +1,6 @@
-import { useContext, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type ReactElement } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type ReactElement } from 'react'
 import { closeDialog as closeEntry, openEntry } from './lifecycle'
-import { runtime, store, update } from './store'
+import { isBusy, runtime, store, submitKey, update } from './store'
 import { FrameContext, useSlot } from './classNames'
 import type {
   AlertOptions,
@@ -55,13 +55,13 @@ export function Body ({ props, children }: { props: DialogRenderProps<any>, chil
 }
 
 // Which button waits. While one does, the frame has data-busy and Escape and outside clicks wait too.
-export function useBusy (id: DialogId | undefined): [number | null, (index: number | null) => void] {
+export function useBusy (id: DialogId | undefined, key = id): [number | null, (index: number | null) => void] {
   const [busy, setBusy] = useState<number | null>(null)
   const mark = (index: number | null) => {
-    if (id) {
-      runtime().frames.get(id)?.frame.toggleAttribute('data-busy', index !== null)
-      if (index === null) runtime().busy.delete(id)
-      else runtime().busy.add(id)
+    if (id && key) {
+      if (index === null) runtime().busy.delete(key)
+      else runtime().busy.add(key)
+      runtime().frames.get(id)?.frame.toggleAttribute('data-busy', isBusy(id))
     }
     setBusy(index)
   }
@@ -117,78 +117,76 @@ const choice = (focus: number): Body => (props, signal) => (
 
 const normalize = <O,>(input: string | O): O => (typeof input === 'string' ? { title: input } as O : input)
 
+export const alertButtons = (options: Omit<AlertOptions, 'kind'>): DialogButton<any>[] => [
+  { label: options.okLabel ?? runtime().defaults.labels?.ok ?? 'OK', variant: 'primary' }
+]
+
 export function alert (input: string | Omit<AlertOptions, 'kind'>): Promise<void> {
   const options = normalize(input)
-  const buttons: DialogButton<void>[] = [{ label: options.okLabel ?? runtime().defaults.labels?.ok ?? 'OK', variant: 'primary' }]
-  return open<void>({ ...options, kind: 'alert', buttons }, undefined, choice(0)).result
+  return open<void>({ ...options, kind: 'alert', buttons: alertButtons(options) }, undefined, choice(0)).result
 }
+
+export const confirmButtons = (options: Omit<ConfirmOptions, 'kind'>): DialogButton<boolean>[] => [
+  { label: options.cancelLabel ?? runtime().defaults.labels?.cancel ?? 'Cancel', value: false },
+  {
+    label: options.confirmLabel ?? runtime().defaults.labels?.confirm ?? 'Confirm',
+    value: true,
+    variant: options.tone === 'danger' ? 'danger' : 'primary',
+    onClick: options.onConfirm && (({ signal }) => options.onConfirm!({ signal }))
+  }
+]
 
 export function confirm (input: string | Omit<ConfirmOptions, 'kind'>): Promise<boolean> {
   const options = normalize(input)
-  const danger = options.tone === 'danger'
-  const { onConfirm } = options
-  const buttons: DialogButton<boolean>[] = [
-    { label: options.cancelLabel ?? runtime().defaults.labels?.cancel ?? 'Cancel', value: false },
-    {
-      label: options.confirmLabel ?? runtime().defaults.labels?.confirm ?? 'Confirm',
-      value: true,
-      variant: danger ? 'danger' : 'primary',
-      onClick: onConfirm && (({ signal }) => onConfirm({ signal }))
-    }
-  ]
-  return open({ ...options, kind: 'confirm', tone: options.tone, buttons }, false, choice(danger ? 0 : 1)).result
+  return open({ ...options, kind: 'confirm', tone: options.tone, buttons: confirmButtons(options) }, false, choice(options.tone === 'danger' ? 0 : 1)).result
 }
 
 interface PromptBodyProps {
   props: DialogRenderProps<string>
   options: Omit<PromptOptions, 'kind'>
-  /** runs after validate passes; the prompt closes when it settles and stays open when it fails */
   onSubmit?: (value: string) => void | Promise<void>
 }
 
 export function PromptBody ({ props, options, onSubmit }: PromptBodyProps): ReactElement {
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useBusy(props.id)
+  const [error, setError] = useState<string | null>()
+  const key = submitKey(props.id)
+  const [index, setBusy] = useBusy(props.id, key)
+  const busy = index !== null
   const slot = useSlot()
   const inputId = useId()
   const errorId = useId()
-  // The submit in flight. Unmounting forgets it, so a late answer cannot submit, close, or end the
-  // wait of the next opening, which has the same id.
-  const running = useRef<FormEvent | null>(null)
-  useLayoutEffect(() => () => {
-    running.current = null
-    setBusy(null)
+  // In place, unmounting is closing, and the next opening has the same id. A prompt() can unmount
+  // while open, when its host goes away. Not a layout effect: Suspense runs those when it hides.
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = !onSubmit
+      if (onSubmit) setBusy(null)
+    }
   }, [])
   // The submit is always prevented: method=dialog would close the dialog before validate runs.
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (running.current) return
-    running.current = event
-    const isLive = () => running.current === event
-    let waited = false
+    if (runtime().busy.has(key)) return
+    runtime().busy.add(key)
     // Only an answer that comes later shows as busy: disabling OK takes the focus from it.
     const wait = <T,>(answer: T) => {
-      if (isLive() && answer && typeof answer === 'object') {
-        waited = true
-        setBusy(0)
-      }
+      if (answer instanceof Object && live.current) setBusy(0)
       return answer
     }
     const value = (event.currentTarget.elements.namedItem('value') as HTMLInputElement).value
     try {
-      const message = await wait(options.validate?.(value) ?? null)
-      if (!isLive()) return
+      const message = await wait(options.validate?.(value))
+      if (!live.current) return
       setError(message)
       if (message) return
       await wait(onSubmit?.(value))
-      if (isLive()) props.close(value)
+      if (live.current) props.close(value)
     } catch (error) {
       console.error(error)
     } finally {
-      if (isLive()) {
-        running.current = null
-        if (waited) setBusy(null)
-      }
+      if (live.current) setBusy(null)
     }
   }
   return (
@@ -209,10 +207,10 @@ export function PromptBody ({ props, options, onSubmit }: PromptBodyProps): Reac
           {error && <p id={errorId} {...slot('error')}>{error}</p>}
         </div>
         <div {...slot('actions')}>
-          <button type='button' {...slot('button')} data-variant='secondary' disabled={busy !== null} onClick={() => { if (!running.current) props.dismiss() }}>
+          <button type='button' {...slot('button')} data-variant='secondary' disabled={busy} onClick={() => { if (!runtime().busy.has(key)) props.dismiss() }}>
             {options.cancelLabel ?? runtime().defaults.labels?.cancel ?? 'Cancel'}
           </button>
-          <button type='submit' {...slot('button')} data-variant='primary' aria-busy={busy !== null || undefined} disabled={busy !== null}>
+          <button type='submit' {...slot('button')} data-variant='primary' aria-busy={busy || undefined} disabled={busy}>
             {options.submitLabel ?? runtime().defaults.labels?.submit ?? 'OK'}
           </button>
         </div>

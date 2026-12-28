@@ -125,6 +125,11 @@ export function runtime (): Runtime {
   }
 }
 
+/** The prompt's own mark in busy, so a waiting button in its content and its submit cannot end each other's wait. */
+export const submitKey = (id: DialogId) => `${id}?` as DialogId
+
+export const isBusy = (id: DialogId | undefined) => !!id && (runtime().busy.has(id) || runtime().busy.has(submitKey(id)))
+
 export const store: Store = {
   get: () => runtime().state,
   set (next) {
