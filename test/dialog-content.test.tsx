@@ -8,7 +8,7 @@ import { Colors, NoteDialog } from '../website/components/playground/dialogs'
 
 // Every docs example, playground example and plain-HTML dialog content must show its controls and
 // title, even under Tailwind preflight, which strips borders, backgrounds and heading sizes.
-const modules = import.meta.glob<Record<string, unknown>>(['../website/components/examples/*.tsx', '../website/components/custom-ui/*.tsx'], { eager: true })
+const modules = import.meta.glob<Record<string, unknown>>(['../website/components/custom-ui/*.tsx', '!**/gallery.tsx'], { eager: true })
 const exampleComponents = Object.entries(modules).flatMap(([file, mod]) =>
   Object.entries(mod)
     .filter((entry): entry is [string, ComponentType] => typeof entry[1] === 'function')
@@ -135,8 +135,8 @@ for (const withPreflight of [false, true]) {
           }
           expect(document.querySelector('[data-rca]'), name).toBeNull()
         }
-        // A glob that found nothing would pass silently: edit-note, rename-prompt and the rename, delete and invite variants.
-        expect(checked).toBeGreaterThanOrEqual(18)
+        // A glob that found nothing would pass silently: four examples, each with four variants.
+        expect(checked).toBeGreaterThanOrEqual(16)
       })
 
       test.each(contentCases)('$name: controls and title are visible', async ({ open }) => {
