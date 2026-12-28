@@ -1,4 +1,4 @@
-import React, { Suspense, useState } from 'react'
+import React, { Suspense, useLayoutEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -358,6 +358,37 @@ test('an onSubmit that closes the prompt at once and then keeps working does not
   await vi.waitFor(() => buttonByText('OK'))
   await userEvent.keyboard('{Escape}')
   await vi.waitFor(() => expect(frame()).toBeNull())
+})
+
+test('an answer that arrives while a slow render closes the prompt does not submit', async () => {
+  const check = deferred<string | null>()
+  const onSubmit = vi.fn()
+  const onOpenChange = vi.fn()
+  function SlowParent ({ open }: { open: boolean }) {
+    useLayoutEffect(() => () => check.resolve(null), [open])
+    for (const end = performance.now() + 20; performance.now() < end;);
+    return <lib.ConfirmDialog kind="prompt" title="Name" open={open} onOpenChange={onOpenChange} validate={() => check.promise} onSubmit={onSubmit} />
+  }
+  const root = createRoot(document.getElementById('app')!.appendChild(document.createElement('div')))
+  roots.push(root)
+  root.render(<SlowParent open />)
+  await vi.waitFor(() => buttonByText('OK'))
+  buttonByText('OK').click()
+  await settled()
+  root.render(<SlowParent open={false} />)
+  await vi.waitFor(() => expect(frame()).toBeNull())
+  await settled()
+  expect(onSubmit).not.toHaveBeenCalled()
+  expect(onOpenChange).not.toHaveBeenCalled()
+})
+
+test('a submit that fails before validate runs logs the error and leaves Cancel working', async () => {
+  const { error } = spyConsole()
+  const [result] = await openPrompt({ inputProps: { name: 'email' } })
+  buttonByText('OK').click()
+  await vi.waitFor(() => expect(error).toHaveBeenCalled())
+  buttonByText('Cancel').click()
+  await expect(result).resolves.toBe(null)
 })
 
 test('a prompt unmounted during validate does not call onSubmit', async () => {
