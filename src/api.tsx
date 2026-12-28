@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type ReactElement } from 'react'
+import { useContext, useEffect, useId, useState, type FormEvent, type ReactNode, type ReactElement } from 'react'
 import { closeDialog as closeEntry, openEntry } from './lifecycle'
 import { isBusy, runtime, store, submitKey, update } from './store'
 import { FrameContext, useSlot } from './classNames'
@@ -155,38 +155,33 @@ export function PromptBody ({ props, options, onSubmit }: PromptBodyProps): Reac
   const slot = useSlot()
   const inputId = useId()
   const errorId = useId()
-  // In place, unmounting is closing, and the next opening has the same id. A prompt() can unmount
-  // while open, when its host goes away. Not a layout effect: Suspense runs those when it hides.
-  const live = useRef(true)
-  useEffect(() => {
-    live.current = true
-    return () => {
-      live.current = !onSubmit
-      if (onSubmit) setBusy(null)
-    }
-  }, [])
+  // The next opening in place has the same id. A prompt() keeps its mark: it can unmount while open,
+  // when its host goes away. Not a layout effect: Suspense runs those when it hides the prompt.
+  useEffect(() => () => { if (onSubmit) setBusy(null) }, [])
   // The submit is always prevented: method=dialog would close the dialog before validate runs.
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (runtime().busy.has(key)) return
     runtime().busy.add(key)
+    const form = event.currentTarget
+    const isOpen = () => !onSubmit || form.isConnected
     // Only an answer that comes later shows as busy: disabling OK takes the focus from it.
     const wait = <T,>(answer: T) => {
-      if (answer instanceof Object && live.current) setBusy(0)
+      if (answer instanceof Object && isOpen()) setBusy(0)
       return answer
     }
-    const value = (event.currentTarget.elements.namedItem('value') as HTMLInputElement).value
     try {
+      const { value } = form.elements.namedItem('value') as HTMLInputElement
       const message = await wait(options.validate?.(value))
-      if (!live.current) return
+      if (!isOpen()) return
       setError(message)
       if (message) return
       await wait(onSubmit?.(value))
-      if (live.current) props.close(value)
+      if (isOpen()) props.close(value)
     } catch (error) {
       console.error(error)
     } finally {
-      if (live.current) setBusy(null)
+      if (isOpen()) setBusy(null)
     }
   }
   return (
