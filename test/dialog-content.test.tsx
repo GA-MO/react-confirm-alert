@@ -6,7 +6,7 @@ import preflight from 'tailwindcss/preflight.css?raw'
 import { alert, closeAll, configureDialogs, confirm, confirmAlert, Dialog, DialogLayout, openDialog, prompt } from 'react-confirm-alert'
 import { Colors, NoteDialog } from '../website/components/playground/dialogs'
 
-// Every docs example, playground example and plain-HTML dialog content must show its controls and
+// Every custom UI example, playground dialog and plain-HTML dialog content must show its controls and
 // title, even under Tailwind preflight, which strips borders, backgrounds and heading sizes.
 const modules = import.meta.glob<Record<string, unknown>>(['../website/components/custom-ui/*.tsx', '!**/gallery.tsx'], { eager: true })
 const exampleComponents = Object.entries(modules).flatMap(([file, mod]) =>
@@ -120,7 +120,7 @@ for (const withPreflight of [false, true]) {
         document.documentElement.classList.remove('dark')
       })
 
-      test('docs and playground examples: every dialog shows its controls and title', async () => {
+      test('custom UI examples: every dialog shows its controls and title', async () => {
         let checked = 0
         for (const { name, component: Component } of exampleComponents) {
           mount(<Component />)

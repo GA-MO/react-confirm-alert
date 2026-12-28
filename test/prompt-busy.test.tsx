@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { Suspense, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
@@ -176,6 +177,98 @@ test('under StrictMode a prompt waits and submits once', async () => {
   await vi.waitFor(() => expect(onOpenChange.mock.calls).toEqual([[false]]))
 })
 
+test.each([['finishes', null, 'Ada'], ['returns an error', 'Taken', null]])('a prompt whose host unmounts while validate waits still waits, and validate then %s', async (_, answer, expected) => {
+  const check = deferred<string | null>()
+  const validate = vi.fn(() => check.promise)
+  const root = createRoot(document.getElementById('app')!.appendChild(document.createElement('div')))
+  root.render(<lib.DialogHost />)
+  await settled()
+  const [result] = await openPrompt({ validate })
+  buttonByText('OK').click()
+  await settled()
+  root.unmount()
+  await vi.waitFor(() => expect(document.getElementById('react-confirm-alert')?.textContent).toContain('Name'))
+  buttonByText('OK').click()
+  buttonByText('Cancel').click()
+  await userEvent.keyboard('{Escape}')
+  await settled()
+  expect(validate).toHaveBeenCalledTimes(1)
+  check.resolve(answer)
+  await settled()
+  if (answer) await userEvent.keyboard('{Escape}')
+  await expect(result).resolves.toBe(expected)
+})
+
+test('a prompt that Suspense hides while onSubmit runs still closes when it finishes', async () => {
+  const save = deferred<void>()
+  const load = deferred<void>()
+  const onOpenChange = vi.fn()
+  const onSubmit = vi.fn(() => save.promise)
+  let loaded = true
+  const List = () => { if (!loaded) throw load.promise; return null }
+  const App = () => (
+    <Suspense fallback={<i>loading</i>}>
+      <List />
+      <lib.ConfirmDialog kind="prompt" title="Name" defaultValue="Ada" open onOpenChange={onOpenChange} onSubmit={onSubmit} />
+    </Suspense>
+  )
+  const root = createRoot(document.getElementById('app')!.appendChild(document.createElement('div')))
+  roots.push(root)
+  root.render(<App />)
+  await vi.waitFor(() => buttonByText('OK'))
+  buttonByText('OK').click()
+  await settled()
+  loaded = false
+  root.render(<App />)
+  await vi.waitFor(() => expect(document.querySelector('i')).not.toBeNull())
+  loaded = true
+  load.resolve()
+  await vi.waitFor(() => expect(document.querySelector('i')).toBeNull())
+  expect(onOpenChange).not.toHaveBeenCalled()
+  save.resolve()
+  await vi.waitFor(() => expect(onOpenChange.mock.calls).toEqual([[false]]))
+  expect(onSubmit).toHaveBeenCalledTimes(1)
+})
+
+test('a button in the content that finishes first does not end the wait for validate', async () => {
+  const check = deferred<string | null>()
+  const upload = deferred<void>()
+  const content = <lib.DialogLayout actions={[{ label: 'Upload', onClick: () => upload.promise }]} />
+  const [result] = await openPrompt({ content, validate: () => check.promise })
+  buttonByText('Upload').click()
+  buttonByText('OK').click()
+  await settled()
+  upload.resolve()
+  await settled()
+  expect(frame()!.hasAttribute('data-busy')).toBe(true)
+  await userEvent.keyboard('{Escape}')
+  await settled()
+  check.resolve(null)
+  await expect(result).resolves.toBe('Ada')
+})
+
+test('an async validate error leaves a waiting button in the content waiting', async () => {
+  const result = vi.fn()
+  const content = <lib.DialogLayout actions={[{ label: 'Upload', onClick: () => new Promise(() => {}) }]} />
+  const [opened] = await openPrompt({ content, validate: () => Promise.resolve('Taken') })
+  void opened!.then(result)
+  buttonByText('Upload').click()
+  buttonByText('OK').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Taken'))
+  await userEvent.keyboard('{Escape}')
+  await settled()
+  expect(result).not.toHaveBeenCalled()
+})
+
+test('ConfirmDialog without onSubmit logs the mistake and stays open', async () => {
+  const { error } = spyConsole()
+  const { onOpenChange } = await openInPlace({})
+  buttonByText('OK').click()
+  await vi.waitFor(() => expect(error).toHaveBeenCalled())
+  await settled()
+  expect(onOpenChange).not.toHaveBeenCalled()
+})
+
 test('a sync validate error leaves a waiting button in the content waiting', async () => {
   const result = vi.fn()
   const content = <lib.DialogLayout actions={[{ label: 'Upload', onClick: () => new Promise(() => {}) }]} />
@@ -245,6 +338,21 @@ test('Escape closes a prompt reopened while the validate of the last opening sti
   buttonByText('OK').click()
   await settled()
   setOpen(false)
+  await vi.waitFor(() => expect(frame()).toBeNull())
+  setOpen(true)
+  await vi.waitFor(() => buttonByText('OK'))
+  await userEvent.keyboard('{Escape}')
+  await vi.waitFor(() => expect(frame()).toBeNull())
+})
+
+test('an onSubmit that closes the prompt at once and then keeps working does not hold the next opening', async () => {
+  const { setOpen } = await openInPlace({
+    onSubmit: () => {
+      flushSync(() => setOpen(false))
+      return new Promise(() => {})
+    }
+  })
+  buttonByText('OK').click()
   await vi.waitFor(() => expect(frame()).toBeNull())
   setOpen(true)
   await vi.waitFor(() => buttonByText('OK'))
