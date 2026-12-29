@@ -1,5 +1,11 @@
 # react-confirm-alert
 
+## 3.3.1
+
+### Patch Changes
+
+- [#117](https://github.com/GA-MO/react-confirm-alert/pull/117) [`ee0f523`](https://github.com/GA-MO/react-confirm-alert/commit/ee0f5234b7da99fa89b2e9265b7d0bc51f4a5089) Thanks [@GA-MO](https://github.com/GA-MO)! - A prompt stays busy while an async `validate` or `onSubmit` runs, as `confirm` does with `onConfirm`: Escape, Cancel and outside clicks wait. Before, `prompt()` could resolve `null` for work that `validate` went on to finish, and `<ConfirmDialog kind="prompt">` could call `onSubmit` after it was closed, or once more for every click on OK.
+
 ## 3.3.0
 
 ### Minor Changes
