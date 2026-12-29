@@ -1,5 +1,11 @@
 # react-confirm-alert
 
+## 3.3.2
+
+### Patch Changes
+
+- [#120](https://github.com/GA-MO/react-confirm-alert/pull/120) [`51f2cf0`](https://github.com/GA-MO/react-confirm-alert/commit/51f2cf0f49029683ed226f1e089e7642dc5f04c5) Thanks [@GA-MO](https://github.com/GA-MO)! - Escape and an outside click close a reopened `<ConfirmDialog>` or `<Dialog>` at once. Before, a dialog closed while its button was still waiting and then opened again ignored both until the old work ended. Old work that ends late also no longer lets them close the dialog while its new work is still running.
+
 ## 3.3.1
 
 ### Patch Changes
