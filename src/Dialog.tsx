@@ -1,8 +1,8 @@
-import { useId, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode, type ReactElement } from 'react'
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type ReactElement } from 'react'
 import { alertButtons, Body, Buttons, confirmButtons, PromptBody } from './api'
 import { DialogFrame } from './DialogFrame'
 import { syncPage } from './page'
-import { runtime } from './store'
+import { runtime, store } from './store'
 import { styleLayers } from './classNames'
 import type { DialogClassNames, AlertOptions, ConfirmOptions, DialogId, DialogRenderProps, PromptOptions } from './types'
 
@@ -32,30 +32,29 @@ export type ConfirmDialogProps =
 
 const subscribeNever = () => () => {}
 
-// Renders nothing on the server and during hydration: a modal needs JavaScript anyway, and this way
-// class names set on the client cannot cause a mismatch.
-function useHydrated () {
-  return useSyncExternalStore(subscribeNever, () => true, () => false)
-}
-
-function useScrollLock (open: boolean) {
+// A new id for each opening, null while closed: work left by the last opening is busy under its own id.
+// Closed on the server and during hydration: a modal needs JavaScript anyway, and this way class names
+// set on the client cannot cause a mismatch.
+function useOpening (open: boolean): DialogId | null {
+  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false)
+  const [id, setId] = useState<DialogId | null>(null)
+  if (!(open && hydrated) !== !id) setId(id ? null : store.nextId())
   useLayoutEffect(() => {
-    if (!open) return
+    if (!id) return
     runtime().inPlace++
     syncPage()
     return () => {
       runtime().inPlace--
       syncPage()
     }
-  }, [open])
+  }, [id])
+  return id
 }
 
 /** A dialog rendered where it is placed, so its children read the latest state of the component (#63 #66). */
 export function Dialog (props: DialogProps): ReactElement | null {
-  const id = useId() as DialogId
-  const hydrated = useHydrated()
-  useScrollLock(props.open && hydrated)
-  if (!hydrated || !props.open) return null
+  const id = useOpening(props.open)
+  if (!id) return null
   return (
     <DialogFrame
       id={id}
@@ -80,10 +79,8 @@ export function Dialog (props: DialogProps): ReactElement | null {
 
 /** confirm, alert or prompt rendered in place and driven by `open`. */
 export function ConfirmDialog (props: ConfirmDialogProps): ReactElement | null {
-  const id = useId() as DialogId
   const titleId = useId()
   const descriptionId = useId()
-  const hydrated = useHydrated()
   // A fresh signal per opening, aborted when the dialog closes while a button waits. Made in the
   // effect, so StrictMode's extra cleanup aborts a controller that the second run replaces.
   const controller = useRef<AbortController>(new AbortController())
@@ -93,8 +90,8 @@ export function ConfirmDialog (props: ConfirmDialogProps): ReactElement | null {
     controller.current = current
     return () => current.abort()
   }, [props.open])
-  useScrollLock(props.open && hydrated)
-  if (!hydrated || !props.open) return null
+  const id = useOpening(props.open)
+  if (!id) return null
 
   const hide = () => props.onOpenChange(false)
   const base: Omit<DialogRenderProps<any>, 'buttons'> = {
