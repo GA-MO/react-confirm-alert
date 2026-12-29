@@ -4,7 +4,7 @@ Confirm, alert and prompt dialogs for React 18 and 19. `await confirm()`, a nati
 
 [![npm version](https://img.shields.io/npm/v/react-confirm-alert.svg)](https://www.npmjs.com/package/react-confirm-alert)
 
-[Docs](https://ga-mo.github.io/react-confirm-alert/docs/) · [Playground](https://ga-mo.github.io/react-confirm-alert/playground/) · [What's new in 3.1](https://ga-mo.github.io/react-confirm-alert/docs/whats-new-in-3-1/)
+[Docs](https://ga-mo.github.io/react-confirm-alert/docs/) · [Playground](https://ga-mo.github.io/react-confirm-alert/playground/) · [What's new](https://ga-mo.github.io/react-confirm-alert/docs/whats-new/)
 
 ## Install
 
@@ -95,11 +95,11 @@ Importing the CSS into `layer(components)` lets Tailwind utilities win without `
 
 | Import | gzip |
 |---|---|
-| `import { confirmAlert }` | 3,769 B |
-| `import { confirm }` | 4,042 B |
+| `import { confirmAlert }` | 3,791 B |
+| `import { confirm }` | 4,076 B |
 | CSS (the shipped file, not minified) | 2,909 B |
 
-Measured on 2026-10-23 with size-limit 14.3.0 (`npx size-limit`, config in `.size-limit.json`): the ESM build bundled and minified with React and React DOM excluded, then gzipped. 3.0.6 measured the same way is 2,396 B, including `prop-types`. The extra bytes are the native modal, focus handling, stacked and queued dialogs, dialogs that render inside your providers, and the default look for your own content.
+Version 3.3.1, measured on 2026-12-29 with size-limit 14.3.0 (`npx size-limit`, config in `.size-limit.json`): the ESM build bundled and minified with React and React DOM excluded, then gzipped. 3.0.6 measured the same way is 2,396 B, including `prop-types`. The extra bytes are the native modal, focus handling, stacked and queued dialogs, dialogs that render inside your providers, and the default look for your own content.
 
 ## Older versions
 
