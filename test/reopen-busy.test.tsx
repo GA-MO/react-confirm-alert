@@ -75,7 +75,6 @@ async function mount (render: Render, work: Work, strict = false) {
   return { onOpenChange, setOpen, reopen }
 }
 
-// Each call waits until the test ends it.
 function jobs () {
   const ends: (() => void)[] = []
   const work = vi.fn(() => new Promise<void>((resolve) => { ends.push(resolve) }))

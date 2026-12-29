@@ -155,8 +155,8 @@ export function PromptBody ({ props, options, onSubmit }: PromptBodyProps): Reac
   const slot = useSlot()
   const inputId = useId()
   const errorId = useId()
-  // The next opening in place has the same id. A prompt() keeps its mark: it can unmount while open,
-  // when its host goes away. Not a layout effect: Suspense runs those when it hides the prompt.
+  // In place, a prompt can turn into another kind while open. A prompt() keeps its mark: it can unmount
+  // while open, when its host goes away. Not a layout effect: Suspense runs those when it hides the prompt.
   useEffect(() => () => { if (onSubmit) setBusy(null) }, [])
   // The submit is always prevented: method=dialog would close the dialog before validate runs.
   const submit = async (event: FormEvent<HTMLFormElement>) => {
